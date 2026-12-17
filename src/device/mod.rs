@@ -3,6 +3,7 @@ use crate::command;
 use tokio::{
     self,
     io::{self, AsyncWriteExt},
+    net::ToSocketAddrs,
 };
 
 mod read;
@@ -13,7 +14,7 @@ pub struct ZplPrinter {
 }
 
 impl ZplPrinter {
-    pub async fn with_address(addr: std::net::SocketAddr) -> io::Result<Self> {
+    pub async fn with_address(addr: &impl ToSocketAddrs) -> io::Result<Self> {
         let socket = tokio::net::TcpStream::connect(addr).await?;
         Ok(Self::with_socket(socket).await)
     }

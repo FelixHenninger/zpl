@@ -141,7 +141,7 @@ pub async fn run(args: Args) -> anyhow::Result<()> {
     let device;
 
     let dpmm = if let Some(ip) = args.ip {
-        let mut cfg_device = ZplPrinter::with_address(ip).await?;
+        let mut cfg_device = ZplPrinter::with_address(&ip).await?;
         let config = cfg_device.request_device_status().await?;
         let dpmm = config.identification.dpmm;
 

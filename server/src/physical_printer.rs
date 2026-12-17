@@ -304,7 +304,7 @@ impl PhysicalPrinter {
                 label_being_printed.spawn(async move {
                     let mut printer = tokio::time::timeout(
                         connection_timeout,
-                        ZplPrinter::with_address(label.config.addr),
+                        ZplPrinter::with_address(&label.config.addr),
                     )
                     .await??;
 

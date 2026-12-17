@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use std::{collections::HashMap, net::SocketAddr, path::Path, sync::Arc};
+use std::{collections::HashMap, path::Path, sync::Arc};
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -42,7 +42,9 @@ pub struct LabelPrinter {
     pub label: LabelIdentifier,
 
     /// How to reach this printer?
-    pub addr: SocketAddr,
+    ///
+    /// Parsed on-demand with `ToSocketAddrs` (i.e. we may do later repeated DNS resolution).
+    pub addr: String,
 
     /// How to refer to this printer for the user.
     #[serde(default)]

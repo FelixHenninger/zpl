@@ -61,8 +61,8 @@
 		},
 		"Spectrum": {
 			"label": "20in",
-			"addr": "145.11.52.126:9100",
-			"display_name": "Spectrum",
+			"addr": "zbr9338353.lan.local:9100",
+			"display_name": "Spectrum GX430t",
 			"calibration": {
 				"home_x": 0.0
 			},
