@@ -262,6 +262,8 @@ impl PhysicalPrinter {
             tokio::time::interval(disinterest_probe_interval);
         interval_probe
             .set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // Probe at startup.
+        interval_probe.reset_immediately();
 
         let connection_timeout = self.target.config.connection.connect_timeout;
 
@@ -312,15 +314,15 @@ impl PhysicalPrinter {
                     let device_status = printer.request_device_status().await?;
                     debug!("[{}]: Device status up\n{device_status:?}", name);
 
+                    *status_for_update.host.write().unwrap() =
+                        Some(device_status.identification.clone());
+
                     if !keep_open {
                         info!("[{}]: Connection probed, closing", name);
                         return Ok(None);
                     }
 
                     let device_status = device_status.clone();
-
-                    *status_for_update.host.write().unwrap() =
-                        Some(device_status.identification.clone());
 
                     Ok(Some(ActiveConnection {
                         printer,
