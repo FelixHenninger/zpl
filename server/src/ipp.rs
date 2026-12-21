@@ -23,6 +23,7 @@ pub async fn server_options(
     ServerOptions {
         host: addr.ip().to_string(),
         port: addr.port(),
+        media_change: None,
         printers: {
             let mut reg = PrinterRegistry::default();
             let vec = Arc::get_mut(&mut reg).unwrap().get_mut();
@@ -42,6 +43,11 @@ pub async fn server_options(
                     label.dimensions.width.max(label.dimensions.height) as i32
                 );
 
+                let media_size = [
+                    (100. * label.dimensions.height) as i32,
+                    (100. * label.dimensions.width) as i32,
+                ];
+
                 let mut record = PrinterRecord::new(PrinterConfig {
                     name: key.to_string(),
                     display_name: status
@@ -58,10 +64,9 @@ pub async fn server_options(
                     dpi: 72,
                     printhead_width_dots: 300,
                     media_names: vec![format!("om_folio_{hmm}x{wmm}mm")],
-                    media_sizes: vec![[
-                        (100. * label.dimensions.height) as i32,
-                        (100. * label.dimensions.width) as i32,
-                    ]],
+                    media_sizes: vec![media_size],
+                    media_size_max: media_size,
+                    media_size_min: media_size,
                     darkness: 50,
                     document_formats: vec!["application/pdf".into()],
                 });
