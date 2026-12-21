@@ -60,6 +60,8 @@ async fn reload(State(state): State<Server>) -> String {
         let mut host = zpl_typst::ZplHost::builder();
 
         if let Some(root) = &configuration.typst_root {
+            let root = configuration.resolve_path(root);
+
             // Ensure that is an absolute path.
             let root = match root.canonicalize() {
                 Ok(path) => path,
@@ -69,6 +71,11 @@ async fn reload(State(state): State<Server>) -> String {
             };
 
             host = host.with_root(root);
+        }
+
+        if let Some(fonts) = &configuration.typst_fonts {
+            let fonts = configuration.resolve_path(fonts);
+            host = host.with_fonts(fonts.into_owned());
         }
 
         state.typst = host.build();

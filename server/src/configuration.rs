@@ -1,20 +1,35 @@
 use serde::{Deserialize, Serialize};
 
-use std::{collections::HashMap, path::Path, sync::Arc};
+use std::{borrow::Cow, collections::HashMap, path::Path, sync::Arc};
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Configuration {
+    #[serde(skip_deserializing)]
+    pub configuration_path: Option<std::path::PathBuf>,
     pub labels: HashMap<LabelIdentifier, Arc<Label>>,
     pub printers: HashMap<String, Arc<LabelPrinter>>,
     /// Root directory for typst files that may be imported.
     pub typst_root: Option<std::path::PathBuf>,
+    /// Ingestion directory for font files.
+    pub typst_fonts: Option<std::path::PathBuf>,
 }
 
 impl Configuration {
     pub async fn from_file(path: &Path) -> anyhow::Result<Self> {
         let data = tokio::fs::read(path).await?;
-        Ok(serde_json::de::from_slice(&data)?)
+        let mut cfg: Self = serde_json::de::from_slice(&data)?;
+        cfg.configuration_path = Some(path.to_path_buf());
+        Ok(cfg)
+    }
+
+    pub fn resolve_path<'p>(&self, path: &'p Path) -> Cow<'p, Path> {
+        let Some(cfg_path) = &self.configuration_path else {
+            return Cow::Borrowed(path);
+        };
+
+        let cfg_dir = cfg_path.parent().unwrap_or(cfg_path);
+        Cow::Owned(cfg_dir.join(path))
     }
 }
 

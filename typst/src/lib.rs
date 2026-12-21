@@ -117,10 +117,6 @@ impl ZplHost {
         {
             let font_bytes = Bytes::new(tf);
             fonts.extend(Font::iter(font_bytes));
-        } else {
-            eprintln!(
-                "Could not load NimbusSans-Regular.otf from system fonts, we're running without text rendering"
-            );
         }
 
         ZplHost {
@@ -137,7 +133,40 @@ impl ZplHost {
         }
     }
 
+    pub fn with_fonts(self, root: PathBuf) -> ZplHost {
+        let mut fonts = vec![];
+
+        if let Ok(dir) = std::fs::read_dir(&root) {
+            for entry in dir {
+                let Ok(entry) = entry else {
+                    continue;
+                };
+
+                let Ok(tf) = std::fs::read(entry.path()) else {
+                    continue;
+                };
+
+                let font_bytes = Bytes::new(tf);
+                fonts.extend(Font::iter(font_bytes));
+            }
+        }
+
+        log::info!("Loaded {} fonts from {}", fonts.len(), root.display());
+
+        ZplHost {
+            font_book: LazyHash::new(FontBook::from_fonts(fonts.iter())),
+            fonts,
+            ..self
+        }
+    }
+
     pub fn build(self) -> Arc<Self> {
+        if self.font_book.families().count() == 0 {
+            log::warn!(
+                "Could not load NimbusSans-Regular.otf from system fonts, nor any replacements. We're running without text rendering"
+            );
+        }
+
         Arc::new(self)
     }
 
