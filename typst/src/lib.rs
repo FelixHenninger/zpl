@@ -4,7 +4,10 @@ use typst::{
     Library, World,
     diag::FileError,
     foundations::{Bytes, Datetime, Dict, Duration, Value},
-    syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot},
+    syntax::{
+        FileId, RootedPath, Source, VirtualPath, VirtualRoot,
+        package::PackageSpec,
+    },
     text::{Font, FontBook},
     utils::LazyHash,
 };
@@ -23,6 +26,7 @@ pub struct ZplHost {
     fonts: Vec<Font>,
     font_book: LazyHash<FontBook>,
     root: Option<PathBuf>,
+    pkg_search_roots: Vec<PathBuf>,
 }
 
 #[derive(serde::Serialize, Clone)]
@@ -55,38 +59,28 @@ impl World for ZplWorld {
     }
 
     fn source(&self, id: FileId) -> Result<Source, FileError> {
-        eprintln!("Loading source: {id:?}");
+        log::trace!("Loading source: {id:?}");
         if id == self.main {
+            log::trace!("Resolved to main");
             return Ok(self.main_source.clone());
         }
 
-        let Some(root) = &self.host.root else {
-            return Err(FileError::AccessDenied);
-        };
-
-        let vpath = id.vpath().get_without_slash();
-        let abspath = root.join(vpath);
-
-        eprintln!("Okay: {}", abspath.display());
+        let abspath = self.resolve_non_main_to_path(id)?;
         let data = std::fs::read_to_string(&abspath)
             .map_err(|io| FileError::from_io(io, &abspath))?;
 
-        eprintln!("Okay: {id:?}");
         return Ok(Source::new(id, data));
     }
 
     fn file(&self, id: FileId) -> Result<Bytes, FileError> {
-        eprintln!("Loading file: {id:?}");
+        // FIXME: this is really the same thing as `source`, factor out the path searching portion?
+        log::trace!("Loading file: {id:?}");
         if id == self.main {
+            log::trace!("Resolved to main");
             return Ok(Bytes::from_string(self.main_source.text().to_owned()));
         }
 
-        let Some(root) = &self.host.root else {
-            return Err(FileError::AccessDenied);
-        };
-
-        let vpath = id.vpath().get_without_slash();
-        let abspath = root.join(vpath);
+        let abspath = self.resolve_non_main_to_path(id)?;
         let data = std::fs::read(&abspath)
             .map_err(|io| FileError::from_io(io, &abspath))?;
 
@@ -123,6 +117,7 @@ impl ZplHost {
             font_book: LazyHash::new(FontBook::from_fonts(fonts.iter())),
             fonts,
             root: None,
+            pkg_search_roots: vec![],
         }
     }
 
@@ -156,6 +151,26 @@ impl ZplHost {
         ZplHost {
             font_book: LazyHash::new(FontBook::from_fonts(fonts.iter())),
             fonts,
+            ..self
+        }
+    }
+
+    /// Paths that host the package hierarchy, as `https://github.com/typst/packages/tree/packages`.
+    ///
+    /// That is, for `Package(@preview/fontawesome:0.5.0)` we expect to find the package at
+    /// `<root>/@preview/fontawesome/0.5.0` if that search path has one.
+    pub fn with_package_library_paths<P>(
+        self,
+        root: impl IntoIterator<Item = P>,
+    ) -> ZplHost
+    where
+        P: AsRef<std::path::Path>,
+    {
+        let pkg_search_roots =
+            root.into_iter().map(|p| p.as_ref().to_owned()).collect();
+
+        ZplHost {
+            pkg_search_roots,
             ..self
         }
     }
@@ -258,5 +273,54 @@ impl ZplWorld {
         }
 
         Ok(svgs)
+    }
+
+    fn resolve_non_main_to_path(
+        &self,
+        id: FileId,
+    ) -> Result<PathBuf, FileError> {
+        let Some(root) = &self.host.root else {
+            log::trace!("No configured root directory, no further access");
+            return Err(FileError::AccessDenied);
+        };
+
+        log::trace!("Source root {:?}", id.root());
+        match id.root() {
+            VirtualRoot::Project => {
+                let vpath = id.vpath().get_without_slash();
+                let abspath = root.join(vpath);
+                log::trace!("Okay: {}", abspath.display());
+                Ok(abspath)
+            }
+            VirtualRoot::Package(pkg) => {
+                let pkg = self.select_package_dir(&pkg)?;
+                let vpath = id.vpath().get_without_slash();
+                let abspath = pkg.join(vpath);
+                log::trace!("Okay: {}", abspath.display());
+                Ok(abspath)
+            }
+        }
+    }
+
+    fn select_package_dir(
+        &self,
+        pkg: &PackageSpec,
+    ) -> Result<PathBuf, FileError> {
+        for root in &self.host.pkg_search_roots {
+            let candidate = root
+                .join(pkg.namespace.as_str())
+                .join(pkg.name.as_str())
+                .join(pkg.version.to_string());
+
+            log::trace!("Candidate at {}", candidate.display());
+
+            if candidate.is_dir() {
+                log::trace!("Found package {} at {}", pkg, candidate.display());
+                return Ok(candidate);
+            }
+        }
+
+        log::trace!("Package {} not found in search roots", pkg);
+        Err(FileError::AccessDenied)
     }
 }

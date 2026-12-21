@@ -78,6 +78,12 @@ async fn reload(State(state): State<Server>) -> String {
             host = host.with_fonts(fonts.into_owned());
         }
 
+        let packages = configuration
+            .typst_packages
+            .iter()
+            .map(|path| configuration.resolve_path(path));
+
+        host = host.with_package_library_paths(packages);
         state.typst = host.build();
     }
 

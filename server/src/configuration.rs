@@ -13,6 +13,9 @@ pub struct Configuration {
     pub typst_root: Option<std::path::PathBuf>,
     /// Ingestion directory for font files.
     pub typst_fonts: Option<std::path::PathBuf>,
+    /// See [`ZplHost::with_package_library_paths`] for details.
+    #[serde(default)]
+    pub typst_packages: Vec<std::path::PathBuf>,
 }
 
 impl Configuration {
