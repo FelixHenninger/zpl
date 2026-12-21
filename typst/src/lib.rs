@@ -3,8 +3,8 @@ use std::{path::PathBuf, sync::Arc};
 use typst::{
     Library, World,
     diag::FileError,
-    foundations::{Bytes, Datetime, Dict, Value},
-    syntax::{FileId, Source, VirtualPath},
+    foundations::{Bytes, Datetime, Dict, Duration, Value},
+    syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot},
     text::{Font, FontBook},
     utils::LazyHash,
 };
@@ -64,12 +64,12 @@ impl World for ZplWorld {
             return Err(FileError::AccessDenied);
         };
 
-        let vpath = id.vpath().as_rootless_path();
+        let vpath = id.vpath().get_without_slash();
         let abspath = root.join(vpath);
 
         eprintln!("Okay: {}", abspath.display());
         let data = std::fs::read_to_string(&abspath)
-            .map_err(|io| FileError::from_io(io, vpath))?;
+            .map_err(|io| FileError::from_io(io, &abspath))?;
 
         eprintln!("Okay: {id:?}");
         return Ok(Source::new(id, data));
@@ -85,10 +85,10 @@ impl World for ZplWorld {
             return Err(FileError::AccessDenied);
         };
 
-        let vpath = id.vpath().as_rootless_path();
+        let vpath = id.vpath().get_without_slash();
         let abspath = root.join(vpath);
         let data = std::fs::read(&abspath)
-            .map_err(|io| FileError::from_io(io, vpath))?;
+            .map_err(|io| FileError::from_io(io, &abspath))?;
 
         return Ok(Bytes::new(data));
     }
@@ -97,7 +97,7 @@ impl World for ZplWorld {
         self.host.fonts.get(index).cloned()
     }
 
-    fn today(&self, offset: Option<i64>) -> Option<Datetime> {
+    fn today(&self, offset: Option<Duration>) -> Option<Datetime> {
         if offset.is_some() {
             return None;
         }
@@ -161,7 +161,10 @@ impl ZplHost {
             builder.build()
         });
 
-        let main = FileId::new_fake(VirtualPath::new("/main"));
+        let rel = VirtualPath::new("/main").unwrap();
+        let rooted = RootedPath::new(VirtualRoot::Project, rel);
+
+        let main = FileId::unique(rooted);
         let main_source = Source::new(main, template);
 
         ZplWorld {
@@ -199,7 +202,7 @@ impl ZplWorld {
 
         impl core::error::Error for CompilationFailed {}
 
-        let doc = match typst::compile::<typst::layout::PagedDocument>(self) {
+        let doc = match typst::compile::<typst_layout::PagedDocument>(self) {
             typst::diag::Warned {
                 output: Ok(doc), ..
             } => doc,
@@ -215,8 +218,14 @@ impl ZplWorld {
 
         let mut svgs = vec![];
 
-        for (_i, page) in doc.pages.iter().enumerate() {
-            svgs.push(typst_svg::svg(page));
+        let svg_options = typst_svg::SvgOptions {
+            render_bleed: false,
+            pretty: false,
+            ..Default::default()
+        };
+
+        for (_i, page) in doc.pages().iter().enumerate() {
+            svgs.push(typst_svg::svg(page, &svg_options));
         }
 
         Ok(svgs)
