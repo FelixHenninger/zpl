@@ -9,13 +9,7 @@ pub struct Configuration {
     pub configuration_path: Option<std::path::PathBuf>,
     pub labels: HashMap<LabelIdentifier, Arc<Label>>,
     pub printers: HashMap<String, Arc<LabelPrinter>>,
-    /// Root directory for typst files that may be imported.
-    pub typst_root: Option<std::path::PathBuf>,
-    /// Ingestion directory for font files.
-    pub typst_fonts: Option<std::path::PathBuf>,
-    /// See [`ZplHost::with_package_library_paths`] for details.
-    #[serde(default)]
-    pub typst_packages: Vec<std::path::PathBuf>,
+    pub typst: Option<TypstConfiguration>,
 }
 
 impl Configuration {
@@ -34,6 +28,19 @@ impl Configuration {
         let cfg_dir = cfg_path.parent().unwrap_or(cfg_path);
         Cow::Owned(cfg_dir.join(path))
     }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct TypstConfiguration {
+    /// Root directory for typst files that may be imported.
+    pub root: std::path::PathBuf,
+    /// Ingestion directory for font files.
+    #[serde(default)]
+    pub fonts: Option<std::path::PathBuf>,
+    /// See [`ZplHost::with_package_library_paths`] for details.
+    #[serde(default)]
+    pub packages: Vec<std::path::PathBuf>,
 }
 
 #[derive(Deserialize, Serialize)]

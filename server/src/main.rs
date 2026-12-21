@@ -59,8 +59,8 @@ async fn reload(State(state): State<Server>) -> String {
     {
         let mut host = zpl_typst::ZplHost::builder();
 
-        if let Some(root) = &configuration.typst_root {
-            let root = configuration.resolve_path(root);
+        if let Some(typst) = &configuration.typst {
+            let root = configuration.resolve_path(&typst.root);
 
             // Ensure that is an absolute path.
             let root = match root.canonicalize() {
@@ -71,19 +71,20 @@ async fn reload(State(state): State<Server>) -> String {
             };
 
             host = host.with_root(root);
+
+            if let Some(fonts) = &typst.fonts {
+                let fonts = configuration.resolve_path(fonts);
+                host = host.with_fonts(fonts.into_owned());
+            }
+
+            let packages = typst
+                .packages
+                .iter()
+                .map(|path| configuration.resolve_path(path));
+
+            host = host.with_package_library_paths(packages);
         }
 
-        if let Some(fonts) = &configuration.typst_fonts {
-            let fonts = configuration.resolve_path(fonts);
-            host = host.with_fonts(fonts.into_owned());
-        }
-
-        let packages = configuration
-            .typst_packages
-            .iter()
-            .map(|path| configuration.resolve_path(path));
-
-        host = host.with_package_library_paths(packages);
         state.typst = host.build();
     }
 
