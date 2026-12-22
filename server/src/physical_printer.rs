@@ -4,8 +4,6 @@ use crate::{
     ShutdownToken,
 };
 
-use zpl::label::{PrintCalibration, PrintOptions, Unit};
-
 use log::{debug, error, info, warn};
 
 use serde::Serialize;
@@ -26,8 +24,12 @@ use tokio::{
 };
 
 use zpl::{
-    command::{HostIdentification, HostStatus},
+    command::{
+        CommandSequence, HostIdentification, HostStatus, PostPrintAction,
+        ZplCommand,
+    },
     device::ZplPrinter,
+    label::{PrintCalibration, PrintOptions, Unit},
 };
 
 pub struct LabelPrinter {
@@ -153,6 +155,7 @@ impl LabelPrinter {
         if let Some(cfg) = &self.config.calibration {
             options.calibration = Some(PrintCalibration {
                 home_x: Unit::Millimetres(cfg.home_x),
+                label_postaction_y: Unit::Millimetres(cfg.postaction_y),
             });
         }
 
@@ -168,6 +171,12 @@ impl LabelPrinter {
         });
 
         options.render.auto_rotate = label.can_rotate;
+        options.postprint = match label.postprint {
+            configuration::LabelPrintOption::Cut => PostPrintAction::TearOff,
+            configuration::LabelPrintOption::PeelAndWait => {
+                PostPrintAction::PeelOff
+            }
+        };
 
         options
     }
@@ -476,13 +485,31 @@ async fn print_label(
 
     let mut options = con.target.print_options();
     options.render.typst = typst;
+    let delay = con.target.label.delay_sec;
 
-    let seq = label.print(&options).await?;
+    let mut seq = label.print(&options).await?;
+
+    if delay.is_some() {
+        seq.push(ZplCommand::Pause);
+    }
+
     // tokio::fs::write("/tmp/zpl-debug", seq.to_string()).await?;
     con.printer.send(seq).await?;
 
     // Not sure how many label we are printing but ensure they are done.
     con.printer.wait_for_printed().await?;
+
+    if let Some(delay) = delay {
+        // Just a default. I like interval since we can reset it whenever and the future is also
+        // drop-safe etc. Like a better sleep. We can control where to begin counting.
+        let mut ival = tokio::time::interval(std::time::Duration::from_secs_f32(delay));
+        ival.reset();
+        ival.tick().await;
+
+        con.printer
+            .send(CommandSequence(vec![ZplCommand::Resume]))
+            .await?;
+    }
 
     // No change in connection state, free to reuse it.
     Ok(Some(con))

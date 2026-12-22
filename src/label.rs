@@ -56,6 +56,9 @@ pub struct PrintOptions {
     pub copies: u32,
     pub calibration: Option<PrintCalibration>,
     pub render: RenderOptions,
+    /// I'm undecided about this being a good idea.
+    /// Ideally we'd make the physical handling a completely separate path.
+    pub postprint: PostPrintAction,
 }
 
 #[derive(Default)]
@@ -67,6 +70,7 @@ pub struct RenderOptions {
 
 pub struct PrintCalibration {
     pub home_x: Unit,
+    pub label_postaction_y: Unit,
 }
 
 impl Label {
@@ -116,7 +120,10 @@ impl Label {
 
                     let mut img = std::borrow::Cow::Borrowed(img);
 
-                    eprintln!("Considering rotate for fit {:?}", options.auto_rotate);
+                    eprintln!(
+                        "Considering rotate for fit {:?}",
+                        options.auto_rotate
+                    );
                     if options.auto_rotate && should_rotate_image(w, h, &img) {
                         eprintln!("Rotating image for better fit");
                         let img = img.to_mut();
@@ -263,9 +270,17 @@ impl Label {
         let mut commands = make_preamble();
         let copies = options.copies;
 
+        let peelback = match options.postprint {
+            PostPrintAction::PeelOff => {
+                ZplCommand::SetBackfeedSequence(BackfeedSequence::Percent(95))
+            }
+            _ => ZplCommand::SetBackfeedSequence(BackfeedSequence::Default),
+        };
+
         commands.append(CommandSequence(vec![
             ZplCommand::StartLabel,
-            ZplCommand::SetPostPrintAction(PostPrintAction::Cut),
+            ZplCommand::SetPostPrintAction(options.postprint),
+            peelback,
             ZplCommand::SetPrintWidth(self.width * self.dpmm),
             ZplCommand::SetLabelLength(self.height * self.dpmm),
             ZplCommand::SetHorizontalShift(0),
@@ -273,9 +288,9 @@ impl Label {
 
         if let Some(calib) = &options.calibration {
             let home_x = self.signed_unit_to_dots(&calib.home_x);
-            commands.append(CommandSequence(vec![
-                ZplCommand::SetVerticalShift(home_x),
-            ]));
+            commands.push(ZplCommand::SetVerticalShift(home_x));
+            let offset = self.signed_unit_to_dots(&calib.label_postaction_y);
+            commands.push(ZplCommand::SetTearOffPosition(offset));
         }
 
         commands.append(self.render(&options.render).await?);

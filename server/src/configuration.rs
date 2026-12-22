@@ -50,6 +50,22 @@ pub struct Label {
     /// Can the label be printed on its side ("landscape mode")?
     #[serde(default)]
     pub can_rotate: bool,
+    /// How is this supposed to be collected, one-by-one ?
+    #[serde(default)]
+    pub postprint: LabelPrintOption,
+    /// After each label, put the printer into a pause before the next.
+    #[serde(default)]
+    pub delay_sec: Option<f32>,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub enum LabelPrintOption {
+    /// Cut after this command sequence. If the render produces more than one label, we cut only at
+    /// the end?
+    #[default]
+    Cut,
+    PeelAndWait,
 }
 
 /// Identifies a label type.
@@ -128,6 +144,12 @@ pub struct LabelDimensions {
 pub struct LabelCalibration {
     /// Offset of the label towards the right (positive width) in mm.
     pub home_x: f32,
+    /// Offset of the label from the edge at the end.
+    ///
+    /// Affects where to cut (automatically), where to peel, where to keep the label for a manual
+    /// cut and, likely, so on.
+    #[serde(default)]
+    pub postaction_y: f32,
 }
 
 #[derive(Deserialize, Serialize)]

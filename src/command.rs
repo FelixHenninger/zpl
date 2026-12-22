@@ -1,11 +1,29 @@
 use crate::util::image::SerializedImage;
 
-#[derive(Clone)]
+#[derive(Clone, Copy, Default)]
 pub enum PostPrintAction {
     /// Present only, let user tear off.
+    #[default]
     TearOff,
+    /// Activate the Label Available Sensor.
+    ///
+    /// The user must then manually remove the label from its peeled state. Exact details depend on
+    /// printer model and blade. Printing is supposedly stopped until the label sensor clears.
+    PeelOff,
+    /// The label with backing is to be wound onto an external new device.
+    ///
+    /// For preparing a spool of ready labels with custom content, for instance. No backfeed is to
+    /// be applied.
+    Rewind,
+    /// Depends on external tooling to apply a label after its printer.
+    ///
+    /// NOTE: Purely from the datasheet. It's not clear how this actually works and if you need to
+    /// manually delay further printing for this hardware addition to work.
+    Applicator,
     /// Present and cut.
     Cut,
+    /// Like Cut but different?
+    DelayedCut,
 }
 
 #[derive(Clone)]
@@ -104,7 +122,12 @@ pub enum ZplCommand {
     /// to the upper edge of the label. Accepts an offset of up to 120
     /// dots.
     SetVerticalShift(i32),
-    SetTearOffPosition(isize),
+    /// Set the position at which tear-off is expected.
+    ///
+    /// Relative to the usual label end position, probably. Contrary to documentation (or omitted)
+    /// it also affects the position for manual peeling and likely some other post print actions,
+    /// too. Parameter is in sizes. Accepts an offset of up to 120 dots.
+    SetTearOffPosition(i32),
     /// Mirror the label vertically
     SetMirrored(bool),
     /// Rotate the label by 180 degrees
@@ -125,6 +148,10 @@ pub enum ZplCommand {
     RequestHostIdentification,
     RequestHostRamStatus,
     RequestHostStatus,
+    /// Put in pause after the current label is complete.
+    Pause,
+    /// Resume, alternately press the button.
+    Resume,
 }
 
 #[derive(Clone, Default, Debug)]
@@ -255,7 +282,11 @@ impl From<ZplCommand> for String {
             ZplCommand::SetPostPrintAction(a) => {
                 let c = match a {
                     PostPrintAction::TearOff => "T",
+                    PostPrintAction::PeelOff => "P",
+                    PostPrintAction::Rewind => "R",
+                    PostPrintAction::Applicator => "A",
                     PostPrintAction::Cut => "C",
+                    PostPrintAction::DelayedCut => "D",
                 };
 
                 format!("^MM{}", c)
@@ -323,6 +354,8 @@ impl From<ZplCommand> for String {
             ZplCommand::RequestHostIdentification => "~HI".to_string(),
             ZplCommand::RequestHostRamStatus => "~HM".to_string(),
             ZplCommand::RequestHostStatus => "~HS".to_string(),
+            ZplCommand::Pause => "~PP".to_string(),
+            ZplCommand::Resume => "~PS".to_string(),
         }
     }
 }
