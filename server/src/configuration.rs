@@ -41,6 +41,8 @@ pub struct TypstConfiguration {
     /// See [`ZplHost::with_package_library_paths`] for details.
     #[serde(default)]
     pub packages: Vec<std::path::PathBuf>,
+
+    pub templates: HashMap<String, TypstTemplate>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -241,6 +243,19 @@ impl LabelVirtualization {
                 | LabelVirtualization::DropJobs { .. },
         )
     }
+}
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct TypstTemplate {
+    /// Path to the typst file to use as template.
+    ///
+    /// Implies a project directory, its parent.
+    pub path: std::path::PathBuf,
+    /// The schema for arguments.
+    ///
+    /// We should assume this is an array or an object.
+    pub schema: utoipa::openapi::schema::Schema,
 }
 
 #[test]

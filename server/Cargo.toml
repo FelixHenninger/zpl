@@ -7,16 +7,17 @@ edition = "2021"
 anyhow = "1"
 axum = "0.8.9"
 base64 = "0.23"
+clap =  { version = "4.5.16", features = ["env"] }
+env_logger = "0.11.5"
 image = "0.25"
+log = "0.4.22"
 tempfile = "3"
 tokio = { version = "1.37.0", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 serde = { version = "1", features = ["alloc", "derive", "rc"] }
 serde_json = "1"
 uuid = { version = "1", features = ["serde"] }
+utoipa = { version = "6", features = ["url", "uuid"] }
 zpl = { path = ".." }
-clap =  { version = "4.5.16", features = ["env"] }
-env_logger = "0.11.5"
-log = "0.4.22"
 zpl-typst = { path = "../typst" }
 zpl-hayro = { path = "../hayro" }
 

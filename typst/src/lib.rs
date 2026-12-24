@@ -19,6 +19,8 @@ pub struct ZplWorld {
     host: Arc<ZplHost>,
     main: FileId,
     main_source: Source,
+    /// Override if we should not use the global root to resolve file imports.
+    project: Option<PathBuf>,
     library: LazyHash<Library>,
 }
 
@@ -189,6 +191,61 @@ impl ZplHost {
         Self::builder().build()
     }
 
+    /// Every template is a module. It's rendered when compiled as a document, but
+    /// also we expect it to have a `main` function that can be called with the input
+    /// parameters. This way, we don't need you to implement our own input mechanism which could get
+    /// annoying really quick as the command line argument handling for it is awkward. Bad enough
+    /// that we provide the label metadata in this way.
+    pub fn template(
+        self: Arc<Self>,
+        template: PathBuf,
+        input: &serde_json::Value,
+        printer: PrinterLabel,
+    ) -> ZplWorld {
+        let name = template.file_name().unwrap().to_string_lossy();
+        let dir = template.parent().unwrap().to_owned();
+
+        let driver = format!(
+            r#"
+        #{{
+          import "{name}" as main
+          const label = sys.inputs.at("label")
+          const arguments = json(bytes(sys.inputs.at("template-arguments")))
+          main.render(arguments)
+        }}"#
+        );
+
+        let library = LazyHash::new({
+            let label = serde_json::to_string(&printer).unwrap();
+
+            let dict = Dict::from_iter([
+                ("label".into(), Value::Str(label.into())),
+                (
+                    "template-arguments".into(),
+                    Value::Str(serde_json::to_string(input).unwrap().into()),
+                ),
+            ]);
+
+            let mut builder = <Library as typst::LibraryExt>::builder();
+            builder = builder.with_inputs(dict);
+            builder.build()
+        });
+
+        let rel = VirtualPath::new("/main").unwrap();
+        let rooted = RootedPath::new(VirtualRoot::Project, rel);
+
+        let main = FileId::unique(rooted);
+        let main_source = Source::new(main, driver.to_string());
+
+        ZplWorld {
+            host: self,
+            library,
+            main,
+            main_source,
+            project: Some(dir),
+        }
+    }
+
     pub fn instantiate(
         self: Arc<Self>,
         template: String,
@@ -216,6 +273,7 @@ impl ZplHost {
             library,
             main,
             main_source,
+            project: None,
         }
     }
 }
@@ -279,7 +337,9 @@ impl ZplWorld {
         &self,
         id: FileId,
     ) -> Result<PathBuf, FileError> {
-        let Some(root) = &self.host.root else {
+        let project_dir = self.project.as_ref().or(self.host.root.as_ref());
+
+        let Some(root) = project_dir else {
             log::trace!("No configured root directory, no further access");
             return Err(FileError::AccessDenied);
         };
