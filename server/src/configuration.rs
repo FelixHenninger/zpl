@@ -63,9 +63,16 @@ pub struct Label {
 pub enum LabelPrintOption {
     /// Cut after this command sequence. If the render produces more than one label, we cut only at
     /// the end?
+    ///
+    /// This should cut at the end of the job.
     #[default]
     Cut,
+    /// There's a peeler, and we should wait until the label was taken (detected by sensor).
+    ///
+    /// This implies we wait on *each* label, not each job.
     PeelAndWait,
+    /// Expect a manual tear off at the end of the job.
+    TearPartialRibbon,
 }
 
 /// Identifies a label type.

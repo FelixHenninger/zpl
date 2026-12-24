@@ -172,7 +172,10 @@ impl LabelPrinter {
 
         options.render.auto_rotate = label.can_rotate;
         options.postprint = match label.postprint {
-            configuration::LabelPrintOption::Cut => PostPrintAction::TearOff,
+            configuration::LabelPrintOption::TearPartialRibbon => {
+                PostPrintAction::TearOff
+            }
+            configuration::LabelPrintOption::Cut => PostPrintAction::Cut,
             configuration::LabelPrintOption::PeelAndWait => {
                 PostPrintAction::PeelOff
             }
@@ -502,7 +505,8 @@ async fn print_label(
     if let Some(delay) = delay {
         // Just a default. I like interval since we can reset it whenever and the future is also
         // drop-safe etc. Like a better sleep. We can control where to begin counting.
-        let mut ival = tokio::time::interval(std::time::Duration::from_secs_f32(delay));
+        let mut ival =
+            tokio::time::interval(std::time::Duration::from_secs_f32(delay));
         ival.reset();
         ival.tick().await;
 
