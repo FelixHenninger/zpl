@@ -209,8 +209,8 @@ impl ZplHost {
             r#"
         #{{
           import "{name}" as main
-          const label = sys.inputs.at("label")
-          const arguments = json(bytes(sys.inputs.at("template-arguments")))
+          let label = sys.inputs.at("label")
+          let arguments = json(bytes(sys.inputs.at("template-arguments")))
           main.render(arguments)
         }}"#
         );

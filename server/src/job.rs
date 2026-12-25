@@ -1,4 +1,7 @@
-use std::sync::{Arc, OnceLock};
+use std::{
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+};
 use tokio::sync::watch;
 
 use log::error;
@@ -10,7 +13,10 @@ use zpl::{
     resvg::{usvg, usvg::fontdb},
 };
 
-use crate::{configuration::LabelDimensions, data_uri::DataUri};
+use crate::{
+    configuration::{Configuration, LabelDimensions},
+    data_uri::DataUri,
+};
 
 #[derive(Deserialize)]
 pub struct PrintApi {
@@ -36,10 +42,17 @@ pub enum PrintApiKind {
     #[serde(rename = "typst")]
     #[non_exhaustive]
     Typst { code: String },
+    JsonTemplate {
+        template: String,
+        data: serde_json::Value,
+    },
 }
 
 impl PrintApi {
-    pub fn validate_as_job(&self) -> anyhow::Result<PrintJob> {
+    pub fn validate_as_job(
+        &self,
+        config: &Configuration,
+    ) -> anyhow::Result<PrintJob> {
         Ok(match &self.kind {
             PrintApiKind::Svg { code } => {
                 let tree = usvg::Tree::from_str(&code, Self::svg_options())?;
@@ -47,6 +60,32 @@ impl PrintApi {
             }
             PrintApiKind::Typst { code } => {
                 PrintJob::Typst { code: code.clone() }
+            }
+            PrintApiKind::JsonTemplate { template, data } => {
+                let typst = config
+                    .typst
+                    .as_ref()
+                    .ok_or_else(|| anyhow::anyhow!("No typst available"))?;
+
+                let template =
+                    typst.templates.get(template).ok_or_else(|| {
+                        anyhow::anyhow!("No such typst template {template}")
+                    })?;
+
+                let validator = template.schema.as_validator();
+                validator.validate(&data).map_err(|errs| {
+                    anyhow::anyhow!(
+                        "Template data validation failed: {}",
+                        errs.map(|e| e.to_string())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                })?;
+
+                PrintJob::TypstJsonTemplate {
+                    template: template.path.clone(),
+                    data: data.clone(),
+                }
             }
             PrintApiKind::Image { data: uri } => {
                 let data = std::io::Cursor::new(uri.data.clone());
@@ -108,9 +147,20 @@ impl PrintApi {
 #[non_exhaustive]
 #[derive(Clone)]
 pub enum PrintJob {
-    Svg { tree: usvg::Tree },
-    Image { image: image::DynamicImage },
-    Typst { code: String },
+    Svg {
+        tree: usvg::Tree,
+    },
+    Image {
+        image: image::DynamicImage,
+    },
+    Typst {
+        code: String,
+    },
+    /// Render a typst module as a template, by calling its `render` with the given `data`.
+    TypstJsonTemplate {
+        template: PathBuf,
+        data: serde_json::Value,
+    },
 }
 
 impl PrintJob {
@@ -148,6 +198,11 @@ impl PrintJob {
             }
             PrintJob::Typst { code } => {
                 label.content.push(LabelContent::Typst { code });
+            }
+            PrintJob::TypstJsonTemplate { template, data } => {
+                label
+                    .content
+                    .push(LabelContent::TypstJsonTemplate { template, data });
             }
         }
 

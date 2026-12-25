@@ -26,7 +26,8 @@ pub struct Server {
 }
 
 struct PrintResources {
-    configuration: PathBuf,
+    cfg_path: PathBuf,
+    configuration: Option<Arc<configuration::Configuration>>,
     active_printer: JoinSet<()>,
     printer: HashMap<String, PrintQueue>,
     typst: Arc<zpl_typst::ZplHost>,
@@ -40,7 +41,7 @@ struct PrintQueue {
 async fn reload(State(state): State<Server>) -> String {
     let configuration = match {
         let state = state.inner.read().await;
-        configuration::Configuration::from_file(&state.configuration).await
+        configuration::Configuration::from_file(&state.cfg_path).await
     } {
         Ok(cfg) => cfg,
         Err(error) => {
@@ -52,6 +53,7 @@ async fn reload(State(state): State<Server>) -> String {
 
     // Drop all standing connections.
     state.printer.clear();
+
     // And wait for them to finalize, just because. Dropping should be fine but isn't as nice. They
     // should be dropped by themselves? Maybe we should just shove them into the background.
     while let Some(_next) = state.active_printer.join_next().await {}
@@ -111,6 +113,8 @@ async fn reload(State(state): State<Server>) -> String {
         state.printer.insert(name.clone(), queue);
     }
 
+    state.configuration = Some(Arc::new(configuration));
+
     "Success".to_string()
 }
 
@@ -122,12 +126,17 @@ async fn push_job(
     let inner = state.inner.read().await;
     log::debug!("New job asked");
 
+    let Some(configuration) = inner.configuration.as_deref() else {
+        log::error!("Job API hit with no configuration loaded");
+        return "No configuration loaded".to_string();
+    };
+
     let Some(queue) = inner.printer.get(&printer) else {
         return "No such printer".to_string();
     };
 
     log::debug!("Job to be verified");
-    let job = match queue.printer.verify_label(&payload).await {
+    let job = match queue.printer.verify_label(&payload, configuration).await {
         Ok(job) => job,
         Err(err) => return err,
     };
@@ -153,11 +162,16 @@ async fn preview_job(
     let inner = state.inner.read().await;
     log::debug!("New job asked");
 
+    let Some(cfg) = inner.configuration.as_deref() else {
+        log::error!("Preview API hit with no configuration loaded");
+        return Err("No configuration loaded".to_string());
+    };
+
     let Some(queue) = inner.printer.get(&printer) else {
         return Err("No such printer".to_string());
     };
 
-    let job = match payload.validate_as_job() {
+    let job = match payload.validate_as_job(cfg) {
         Ok(job) => job,
         Err(error) => return Err(error.to_string()),
     };
@@ -263,7 +277,8 @@ impl Server {
     pub fn new(configuration: PathBuf) -> Self {
         Server {
             inner: Arc::new(RwLock::new(PrintResources {
-                configuration,
+                cfg_path: configuration,
+                configuration: None,
                 active_printer: Default::default(),
                 printer: Default::default(),
                 typst: zpl_typst::ZplHost::new(),

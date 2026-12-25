@@ -218,9 +218,13 @@ impl PhysicalPrinter {
         }
     }
 
+    /// FIXME: it feels like this should be moved upwards, we also `validate_as_job` for previews.
+    /// The only participation of the physical printer is providing the proper pre-validation
+    /// source of truth (for the label dimension and capabilities).
     pub async fn verify_label(
         &self,
         payload: &job::PrintApi,
+        cfg: &configuration::Configuration,
     ) -> Result<job::PrintJob, String> {
         if let Some(dimensions) = &payload.dimensions {
             if !dimensions.approx_cmp(&self.target.label.dimensions) {
@@ -231,7 +235,7 @@ impl PhysicalPrinter {
             }
         };
 
-        match tokio::task::block_in_place(|| payload.validate_as_job()) {
+        match tokio::task::block_in_place(|| payload.validate_as_job(cfg)) {
             Ok(job) => Ok(job),
             Err(error) => return Err(error.to_string()),
         }

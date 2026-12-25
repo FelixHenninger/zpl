@@ -127,8 +127,10 @@ pub async fn server_options(
                     }
                 };
 
-                let printers = print_with.read().await;
-                let Some(queue) = printers.printer.get(&jobctx.printer_name)
+                let print_server = print_with.read().await;
+
+                let Some(queue) =
+                    print_server.printer.get(&jobctx.printer_name)
                 else {
                     log::trace!("No printer {}", &jobctx.printer_name);
                     return JobOutcome::Failed(ipp_printer_app::JobFailure {
@@ -138,6 +140,15 @@ pub async fn server_options(
                             "Printer {} does not exist",
                             &jobctx.printer_name
                         ),
+                    });
+                };
+
+                let Some(configuration) = print_server.configuration.as_deref()
+                else {
+                    log::trace!("No configuration loaded");
+                    return JobOutcome::Failed(ipp_printer_app::JobFailure {
+                        printer_reasons: PrinterReason::OTHER,
+                        message: "No configuration loaded".to_string(),
                     });
                 };
 
@@ -153,7 +164,7 @@ pub async fn server_options(
                     };
 
                     let tree = tokio::task::block_in_place(|| {
-                        payload.validate_as_job()
+                        payload.validate_as_job(configuration)
                     });
 
                     let print_job = match tree {

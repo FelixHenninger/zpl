@@ -42,7 +42,7 @@ pub struct TypstConfiguration {
     #[serde(default)]
     pub packages: Vec<std::path::PathBuf>,
 
-    pub templates: HashMap<String, TypstTemplate>,
+    pub templates: HashMap<String, TypstJsonTemplate>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -247,15 +247,56 @@ impl LabelVirtualization {
 
 #[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
-pub struct TypstTemplate {
+pub struct TypstJsonTemplate {
     /// Path to the typst file to use as template.
     ///
     /// Implies a project directory, its parent.
     pub path: std::path::PathBuf,
     /// The schema for arguments.
     ///
-    /// We should assume this is an array or an object.
-    pub schema: utoipa::openapi::schema::Schema,
+    /// This is generally an array or an object. The json representation is passed through to typst.
+    pub schema: JsonSchema,
+}
+
+#[derive(Default, Serialize)]
+pub struct JsonSchema(serde_json::Value);
+
+impl JsonSchema {
+    pub fn as_validator(&self) -> jsonschema_valid::Config<'_> {
+        jsonschema_valid::Config::from_schema(&self.0, None)
+            .expect("schema was validated on deserialization")
+    }
+}
+
+impl<'de> Deserialize<'de> for JsonSchema {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let mut validation_errors = vec![];
+
+        'validation: {
+            let config =
+                match jsonschema_valid::Config::from_schema(&value, None) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        validation_errors.push(e);
+                        break 'validation;
+                    }
+                };
+
+            if let Err(iter) = config.validate_schema() {
+                validation_errors.extend(iter);
+            };
+        };
+
+        if !validation_errors.is_empty() {
+            return Err(serde::de::Error::custom("Invalid JSON schema"));
+        }
+
+        Ok(JsonSchema(value))
+    }
 }
 
 #[test]

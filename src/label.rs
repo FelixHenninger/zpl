@@ -35,6 +35,10 @@ pub enum LabelContent {
     Typst {
         code: String,
     },
+    TypstJsonTemplate {
+        template: std::path::PathBuf,
+        data: serde_json::Value,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -108,7 +112,7 @@ impl Label {
     pub async fn render_with_page_callback(
         &self,
         options: &RenderOptions,
-        mut page_calback: impl FnMut(&image::DynamicImage),
+        mut page_callback: impl FnMut(&image::DynamicImage),
     ) -> anyhow::Result<command::CommandSequence> {
         let mut output = CommandSequence(vec![]);
 
@@ -136,7 +140,7 @@ impl Label {
                         ::image::imageops::FilterType::Lanczos3,
                     );
 
-                    page_calback(&img);
+                    page_callback(&img);
 
                     let img_serialized =
                         crate::util::image::SerializedImage::new_z64(&img);
@@ -158,7 +162,7 @@ impl Label {
                         options,
                     )?;
 
-                    page_calback(&img);
+                    page_callback(&img);
 
                     let img_serialized =
                         crate::util::image::SerializedImage::new_z64(&img);
@@ -177,7 +181,7 @@ impl Label {
                         options,
                     )?;
 
-                    page_calback(&img);
+                    page_callback(&img);
 
                     let img_serialized =
                         crate::util::image::SerializedImage::new_z64(&img);
@@ -201,44 +205,34 @@ impl Label {
                         .clone()
                         .instantiate(code.clone(), label.clone());
 
-                    let pages =
-                        instance.render_to_svg_pages().map_err(|err| {
-                            anyhow::anyhow!("Typst compilation failed: {}", err)
-                        })?;
+                    self.render_typst_instance(
+                        options,
+                        instance,
+                        &mut output,
+                        &mut page_callback,
+                    )?;
+                }
+                LabelContent::TypstJsonTemplate { template, data } => {
+                    let Some(typst_host) = &options.typst else {
+                        anyhow::bail!("Typst host not provided");
+                    };
 
-                    let n = pages.len();
+                    let Some(label) = &options.label else {
+                        anyhow::bail!("Typst label setup not provided");
+                    };
 
-                    for (i, page_svg) in pages.iter().enumerate() {
-                        let tree = resvg::usvg::Tree::from_str(
-                            &page_svg,
-                            &resvg::usvg::Options::default(),
-                        )
-                        .map_err(|err| {
-                            anyhow::anyhow!(
-                                "Could not parse typst SVG: {}",
-                                err
-                            )
-                        })?;
+                    let instance = typst_host.clone().template(
+                        template.clone(),
+                        data,
+                        label.clone(),
+                    );
 
-                        let img = crate::util::svg::render_svg_tree(
-                            tree,
-                            self.width * self.dpmm,
-                            self.height * self.dpmm,
-                            options,
-                        )?;
-
-                        page_calback(&img);
-
-                        let img_serialized =
-                            crate::util::image::SerializedImage::new_z64(&img);
-
-                        output.push(ZplCommand::RenderImage(img_serialized));
-
-                        if i != n - 1 {
-                            output.push(ZplCommand::EndLabel);
-                            output.push(ZplCommand::StartLabel);
-                        }
-                    }
+                    self.render_typst_instance(
+                        options,
+                        instance,
+                        &mut output,
+                        &mut page_callback,
+                    )?;
                 }
                 LabelContent::QrCode {
                     content,
@@ -261,6 +255,51 @@ impl Label {
         }
 
         Ok(output)
+    }
+
+    fn render_typst_instance(
+        &self,
+        options: &crate::label::RenderOptions,
+        instance: zpl_typst::ZplWorld,
+        output: &mut command::CommandSequence,
+        mut page_calback: impl FnMut(&image::DynamicImage),
+    ) -> Result<(), anyhow::Error> {
+        let pages = instance.render_to_svg_pages().map_err(|err| {
+            anyhow::anyhow!("Typst compilation failed: {}", err)
+        })?;
+
+        let n = pages.len();
+
+        for (i, page_svg) in pages.iter().enumerate() {
+            let tree = resvg::usvg::Tree::from_str(
+                &page_svg,
+                &resvg::usvg::Options::default(),
+            )
+            .map_err(|err| {
+                anyhow::anyhow!("Could not parse typst SVG: {}", err)
+            })?;
+
+            let img = crate::util::svg::render_svg_tree(
+                tree,
+                self.width * self.dpmm,
+                self.height * self.dpmm,
+                options,
+            )?;
+
+            page_calback(&img);
+
+            let img_serialized =
+                crate::util::image::SerializedImage::new_z64(&img);
+
+            output.push(ZplCommand::RenderImage(img_serialized));
+
+            if i != n - 1 {
+                output.push(ZplCommand::EndLabel);
+                output.push(ZplCommand::StartLabel);
+            }
+        }
+
+        Ok(())
     }
 
     pub async fn print(

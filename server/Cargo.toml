@@ -16,7 +16,10 @@ tokio = { version = "1.37.0", features = ["fs", "io-util", "macros", "net", "rt-
 serde = { version = "1", features = ["alloc", "derive", "rc"] }
 serde_json = "1"
 uuid = { version = "1", features = ["serde"] }
-utoipa = { version = "6", features = ["url", "uuid"] }
+# utoipa has typed representations for everything, and if we publish as OpenAPI
+# that is neat, but this crate does not bring any types of its own and works on
+# plain serde_json::Value, so it seems rather minimal. That's nice.
+jsonschema-valid = "0.5"
 zpl = { path = ".." }
 zpl-typst = { path = "../typst" }
 zpl-hayro = { path = "../hayro" }
