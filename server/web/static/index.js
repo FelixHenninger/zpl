@@ -53,32 +53,47 @@ function indicate_printer_as_weak(printer) {
   populate_local_storage_from_state();
 }
 
-async function regenerate_preview(element, file) {
-  console.log(file);
-  let uri = URL.createObjectURL(file);
-  element.src = uri;
+// This is sync, everything on the UI thread is ready when this is called. Just get it from the form.
+function make_template_job() {
+  function get_input_value(name) {
+    const input = document.querySelector(`#json-template-form input[name="${name}"]`);
+    if (input) {
+      return input.value;
+    }
+    return '';
+  }
+
+  return {
+    'JsonTemplate': {
+      'template': 'Example',
+      'data': {
+        'content': get_input_value('content'),
+        'details': get_input_value('details'),
+        'icon': '',
+        'id': get_input_value('id'),
+      }
+    }
+  };
 }
 
 async function preview_template() {
   const printer = document.getElementById('zpl-api-printer').value;
+
   const response = await fetch(`/api/v1/preview/${printer}`, {
     method: 'POST',
-    body: JSON.stringify({
-      'JsonTemplate': {
-        'template': 'Example',
-        'data': {
-          'content': 'Hello World',
-          'details': '',
-          'icon': 'car',
-        }
-      }
-    }),
+    body: JSON.stringify(make_template_job()),
     headers: {
       "Content-Type": "application/json",
     },
   });
 
   await show_file_info_from_respose(response);
+}
+
+async function print_template() {
+  const printer = document.getElementById('zpl-api-printer').value;
+  const job = make_template_job();
+  print_from_job_promise(printer, Promise.resolve(job));
 }
 
 async function regenerate_printer_info(info, print_api) {
@@ -132,7 +147,7 @@ async function regenerate_printer_info(info, print_api) {
   /* */
 }
 
-async function regenerate_file_info(files) {
+async function preview_files(files) {
   const [file] = files || document.getElementById('zpl-api-file').files || [];
 
   if (file == undefined) {
@@ -140,7 +155,7 @@ async function regenerate_file_info(files) {
   }
 
   const ext = file.name.split('.').slice(-1);
-  const processor = on_type[file.type] || on_ext[ext] || error_reporter;
+  const processor = job_by_img_type[file.type] || on_ext[ext] || error_reporter;
 
   const printer = document.getElementById('zpl-api-printer').value;
   const response = await fetch(`/api/v1/preview/${printer}`, {
@@ -155,6 +170,11 @@ async function regenerate_file_info(files) {
 }
 
 async function show_file_info_from_respose(response) {
+  async function regenerate_preview(element, file) {
+    let uri = URL.createObjectURL(file);
+    element.src = uri;
+  }
+
   const data = await response.json();
 
   const preview = document.getElementById('zpl-preview');
@@ -176,14 +196,27 @@ async function show_file_info_from_respose(response) {
   }
 }
 
+async function print_from_job_promise(printer, job) {
+  const response = await fetch(`/api/v1/print/${printer}`, {
+    method: 'POST',
+    body: JSON.stringify(await job),
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
+
+  document.getElementById('zpl-status').innerText = await response.text();
+}
+
 let onchange_printer = function(ev, info) {
   const info_el = document.getElementById('zpl-printer-info');
   const value = document.getElementById('zpl-api-printer').value;
   regenerate_printer_info(info_el, info?.[value]);
-  regenerate_file_info();
+  // FIXME: should preview whatever mode we have chosen, not necessarily file..
+  preview_files();
 };
 
-const on_type = {
+const job_by_img_type = {
   ['image/svg']: async function(file) {
     const data = await file.text();
     return {'svg': { 'code': data } };
@@ -200,17 +233,17 @@ const on_type = {
 };
 
 const on_ext = {
-  ['svg']: on_type['image/svg'],
-  ['png']: on_type['image/png'],
-  ['typ']: on_type['text/typst'],
+  ['svg']: job_by_img_type['image/svg'],
+  ['png']: job_by_img_type['image/png'],
+  ['typ']: job_by_img_type['text/typst'],
 };
 
-on_type['image/svg+xml'] = on_type['image/svg'];
+job_by_img_type['image/svg+xml'] = job_by_img_type['image/svg'];
 
 document.getElementById('zpl-api-file').oninput = async function(ev) {
   if (ev.target.files) {
     document.getElementById('zpl-api-print').disabled = false;
-    regenerate_file_info(ev.target.files);
+    preview_files(ev.target.files);
   } else {
     document.getElementById('zpl-api-print').disabled = true;
   }
@@ -229,19 +262,13 @@ document.getElementById('zpl-api-print').onclick = function(ev) {
     console.log(`Can't understand image type ${file.type}`);
   };
 
-  (async function() {
+  const job_promise = (async function() {
     const ext = file.name.split('.').slice(-1);
-    const processor = on_type[file.type] || on_ext[ext] || error_reporter;
-    const response = await fetch(`/api/v1/print/${printer}`, {
-      method: 'POST',
-      body: JSON.stringify(await processor(file)),
-      headers: {
-        "Content-Type": "application/json",
-      },
-    });
-
-    document.getElementById('zpl-status').innerText = await response.text();
+    const processor = job_by_img_type[file.type] || on_ext[ext] || error_reporter;
+    return await processor(file);
   })();
+
+  print_from_job_promise(printer, job_promise);
 
   ev.preventDefault();
   return false;

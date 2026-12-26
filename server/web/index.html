@@ -35,13 +35,19 @@
         <div id="zpl-printer-info"></div>
       </aside>
       <aside class="col col-prio-2">
-        <h2>Running Print Jobs</h2>
+        <h2>Templated Printing</h2>
         <!-- Running print status -->
         <div id="zpl-label-status"></div>
-        <button onclick="preview_template()">What the hell</button>
+        <form id="json-template-form">
+          <label >Content: </label><input name=content class="zpl-input-newline" type="text" placeholder="Hello World"></input>
+          <label >Details: </label><input name=details class="zpl-input-newline" type="text" placeholder="item list, etc."></input>
+          <label >ID: </label><input name=id class="zpl-input-newline" type="text" placeholder="01abc" pattern="[0123456789abcdefghjkmnpqrstvwxyz]{4,12}"></input>
+        </form>
+        <button onclick="preview_template()">Preview</button>
+        <button onclick="print_template()">Print</button>
       </aside>
     </main>
 
-    <script source="static/index.js"></script>
+    <script src="static/index.js"></script>
   </body>
 </html>
