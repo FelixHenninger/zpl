@@ -211,7 +211,7 @@ impl ZplHost {
           import "{name}" as main
           let label = sys.inputs.at("label")
           let arguments = json(bytes(sys.inputs.at("template-arguments")))
-          main.render(arguments)
+          main.dazzle(arguments)
         }}"#
         );
 

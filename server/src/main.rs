@@ -256,6 +256,7 @@ async fn inner_main() {
         .route("/", get(spa::frontpage))
         .route("/index.html", get(spa::frontpage))
         .route("/static/style.css", get(spa::static_style_css))
+        .route("/static/index.js", get(spa::frontpage_js))
         .route("/api/v1/info", get(status))
         .route("/api/v1/reload", post(reload))
         .route("/api/v1/print/{printer}", post(push_job))
