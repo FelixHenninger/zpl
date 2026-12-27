@@ -483,6 +483,7 @@ async fn print_label(
     job: job::PrintJob,
     typst: Option<Arc<zpl_typst::ZplHost>>,
 ) -> ConnectionHandled {
+    let copies = job.copies();
     let label = tokio::task::block_in_place(|| {
         job.into_label(
             &con.target.label.dimensions,
@@ -493,6 +494,7 @@ async fn print_label(
     let mut options = con.target.print_options();
     options.render.typst = typst;
     let delay = con.target.label.delay_sec;
+    options.copies = copies;
 
     let mut seq = label.print(&options).await?;
 

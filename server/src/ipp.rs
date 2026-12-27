@@ -160,6 +160,7 @@ pub async fn server_options(
                         dimensions: None,
                         kind: crate::job::PrintApiKind::Svg {
                             code: page.clone(),
+                            copies: 1,
                         },
                     };
 

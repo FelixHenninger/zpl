@@ -249,10 +249,24 @@ async fn inner_main() {
 
     assert_eq!(initial_load, "Success");
 
-    let _advertiser =
-        ipp::mdns::Advertiser::register_all(&ipp.printers, ipp.port).unwrap();
+    let has_ipp = state
+        .inner
+        .read()
+        .await
+        .configuration
+        .as_ref()
+        .is_some_and(|cfg| cfg.ipp.as_ref().is_some_and(|ipp| ipp.enabled));
 
-    let app = Router::new()
+    let _advertiser = if has_ipp {
+        Some(
+            ipp::mdns::Advertiser::register_all(&ipp.printers, ipp.port)
+                .unwrap(),
+        )
+    } else {
+        None
+    };
+
+    let mut app = Router::new()
         .route("/", get(spa::frontpage))
         .route("/index.html", get(spa::frontpage))
         .route("/static/style.css", get(spa::static_style_css))
@@ -261,15 +275,18 @@ async fn inner_main() {
         .route("/api/v1/reload", post(reload))
         .route("/api/v1/print/{printer}", post(push_job))
         .route("/api/v1/preview/{printer}", post(preview_job))
-        .with_state(state)
+        .with_state(state);
+
+    if has_ipp {
         // Cursed: it'd be nice to use `merge` but `ipp-printer-app` will *always* register an route
         // for `/` and for `/icon.png` and that overlaps with our own SPA. There's no good way of
         // using its handler itself which is private.
-        .fallback_service(
+        app = app.fallback_service(
             // Printed PDF may be quite large (with images).
             ipp::Server::router(ipp)
                 .layer(axum::extract::DefaultBodyLimit::max(2 << 27)),
         );
+    }
 
     axum::serve(listener, app).await.unwrap()
 }

@@ -1,7 +1,7 @@
 let zpl_global = { configuration: {} };
 
 function encodeB64(buffer) {
-  if (UInt8Array.prototype.toBase64 !== undefined) {
+  if (Uint8Array.prototype.toBase64 !== undefined) {
     // Prefer the native version if available.
     return buffer.toBase64();
   }
@@ -219,12 +219,14 @@ let onchange_printer = function(ev, info) {
 const job_by_img_type = {
   ['image/svg']: async function(file) {
     const data = await file.text();
-    return {'svg': { 'code': data } };
+    const copies = parseInt(document.getElementById('zpl-api-copies').value) || 1;
+    return {'svg': { 'code': data, 'copies': copies } };
   },
   ['image/png']: async function(file) {
     const bytes = await file.arrayBuffer();
     const uri = encodeB64(new Uint8Array(bytes));
-    return {'image': { 'data': `data:application/png;base64,${uri}` }};
+    const copies = parseInt(document.getElementById('zpl-api-copies').value) || 1;
+    return {'image': { 'data': `data:application/png;base64,${uri}`, 'copies': copies }};
   },
   ['text/typst']: async function(file) {
     const data = await file.text();

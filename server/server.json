@@ -84,5 +84,7 @@
 			}
 		}
 	},
-	"typst_root": "/tmp/zpl_typst"
+	"typst": {
+		"root": "/tmp/zpl_typst"
+	}
 }

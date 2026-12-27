@@ -10,6 +10,7 @@ pub struct Configuration {
     pub labels: HashMap<LabelIdentifier, Arc<Label>>,
     pub printers: HashMap<String, Arc<LabelPrinter>>,
     pub typst: Option<TypstConfiguration>,
+    pub ipp: Option<IppConfiguration>,
 }
 
 impl Configuration {
@@ -41,8 +42,15 @@ pub struct TypstConfiguration {
     /// See [`ZplHost::with_package_library_paths`] for details.
     #[serde(default)]
     pub packages: Vec<std::path::PathBuf>,
-
+    /// Typst files that can be called as `dazzle()` modules with json arguments.
+    #[serde(default)]
     pub templates: HashMap<String, TypstJsonTemplate>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct IppConfiguration {
+    pub enabled: bool,
 }
 
 #[derive(Deserialize, Serialize)]

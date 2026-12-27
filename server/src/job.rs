@@ -35,10 +35,18 @@ pub struct PrintApi {
 pub enum PrintApiKind {
     #[serde(rename = "svg")]
     #[non_exhaustive]
-    Svg { code: String },
+    Svg {
+        code: String,
+        #[serde(default)]
+        copies: u32,
+    },
     #[serde(rename = "image")]
     #[non_exhaustive]
-    Image { data: DataUri },
+    Image {
+        data: DataUri,
+        #[serde(default)]
+        copies: u32,
+    },
     #[serde(rename = "typst")]
     #[non_exhaustive]
     Typst { code: String },
@@ -54,9 +62,12 @@ impl PrintApi {
         config: &Configuration,
     ) -> anyhow::Result<PrintJob> {
         Ok(match &self.kind {
-            PrintApiKind::Svg { code } => {
+            PrintApiKind::Svg { code, copies } => {
                 let tree = usvg::Tree::from_str(&code, Self::svg_options())?;
-                PrintJob::Svg { tree }
+                PrintJob::Svg {
+                    tree,
+                    copies: *copies,
+                }
             }
             PrintApiKind::Typst { code } => {
                 PrintJob::Typst { code: code.clone() }
@@ -87,7 +98,7 @@ impl PrintApi {
                     data: data.clone(),
                 }
             }
-            PrintApiKind::Image { data: uri } => {
+            PrintApiKind::Image { data: uri, copies } => {
                 let data = std::io::Cursor::new(uri.data.clone());
                 let image = {
                     let mut reader = image::ImageReader::new(data);
@@ -112,7 +123,10 @@ impl PrintApi {
                     reader.decode()?
                 };
 
-                PrintJob::Image { image }
+                PrintJob::Image {
+                    image,
+                    copies: *copies,
+                }
             }
         })
     }
@@ -149,9 +163,11 @@ impl PrintApi {
 pub enum PrintJob {
     Svg {
         tree: usvg::Tree,
+        copies: u32,
     },
     Image {
         image: image::DynamicImage,
+        copies: u32,
     },
     Typst {
         code: String,
@@ -178,7 +194,7 @@ impl PrintJob {
         let mut label = Label::new(width, height, host.dpmm);
 
         match self {
-            PrintJob::Svg { tree } => {
+            PrintJob::Svg { tree, .. } => {
                 label.content.push(LabelContent::SvgTree {
                     tree,
                     x: Unit::Millimetres(dim.margin_left),
@@ -187,7 +203,7 @@ impl PrintJob {
                     h: Unit::Millimetres(cheight),
                 });
             }
-            PrintJob::Image { image } => {
+            PrintJob::Image { image, .. } => {
                 label.content.push(LabelContent::Image {
                     img: image,
                     x: Unit::Millimetres(dim.margin_left),
@@ -207,6 +223,15 @@ impl PrintJob {
         }
 
         label
+    }
+
+    pub fn copies(&self) -> u32 {
+        match self {
+            PrintJob::Svg { copies, .. } => *copies,
+            PrintJob::Image { copies, .. } => *copies,
+            PrintJob::Typst { .. } => 1,
+            PrintJob::TypstJsonTemplate { .. } => 1,
+        }
     }
 }
 
